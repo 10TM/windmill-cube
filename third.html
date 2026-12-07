@@ -608,7 +608,7 @@
         }
 
         .net-face.side-face {
-            grid-template-columns: 44px 32px 16px;
+            grid-template-columns: 16px 32px 44px;
         }
 
         .net-face .face-label {
@@ -684,7 +684,7 @@
         }
 
         .hud-net-compact .net-face.side-face {
-            grid-template-columns: 28px 20px 10px;
+            grid-template-columns: 10px 20px 28px;
         }
 
         .hud-net-compact .net-face .face-label {
@@ -1073,7 +1073,7 @@
         <!-- Панель режимов клика в 3D -->
         <div id="shape-mode-bar" style="position: absolute; top: 110px; left: 16px; z-index: 20; display: flex; gap: 6px; background: rgba(15, 23, 42, 0.92); border: 1px solid var(--border); border-radius: 10px; padding: 6px; backdrop-filter: blur(8px); box-shadow: 0 4px 16px rgba(0,0,0,0.4);">
             <button id="btn-mode-flip-hud" class="btn-green" onclick="setShapeInteractionMode('flip')" title="Клик по детали в 3D меняет форму куба">🔄 Форма / Центры</button>
-            <button id="btn-mode-swap-hud" onclick="setShapeInteractionMode('swap')" title="Кликните 1-е ребро, затем 2-е — обмен">🔀 Обмен рёбер</button>
+            <button id="btn-mode-swap-hud" onclick="setShapeInteractionMode('swap')" title="Кликните 1-е ребро/угол, затем 2-е — обмен (включая верх ↔ низ)">🔀 Обмен деталей</button>
             <button id="btn-mode-paint-hud" onclick="setShapeInteractionMode('paint')" style="border-color:var(--cyan); color:var(--cyan);" title="Кликайте прямо по наклейкам куба в 3D, чтобы раскрасить его">🎨 Окраска в 3D</button>
             <button id="btn-toggle-2d-hud" class="btn-green" onclick="toggle2DNetHUD()" style="border-color:var(--accent); color:#fff; display:flex; align-items:center; gap:5px;" title="Показать или скрыть интерактивную 2D сетку прямо на экране"><span>📐</span> <span>2D Сетка</span></button>
         </div>
@@ -1505,8 +1505,8 @@
             EMPTY: 'Серый (пусто)'
         };
 
-        // Оси внутреннего механизма Windmill Cube (повёрнуты на 30 градусов вокруг вертикальной оси Y)
-        const CORE_TILT = Math.PI / 6; // 30°
+        // Оси внутреннего механизма Windmill Cube (повёрнуты на -30 градусов вокруг вертикальной оси Y: узкий сливер слева)
+        const CORE_TILT = -Math.PI / 6; // -30°
         const UX = new THREE.Vector3(Math.cos(CORE_TILT), 0, -Math.sin(CORE_TILT)).normalize();
         const UY = new THREE.Vector3(0, 1, 0).normalize();
         const UZ = new THREE.Vector3(Math.sin(CORE_TILT), 0, Math.cos(CORE_TILT)).normalize();
@@ -2008,11 +2008,13 @@
             animateSingleMove(moveObj, () => {
                 currentStepCursor++;
                 renderPlayerTrack();
+                if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers(false, true);
+                if (typeof renderCenterControls === 'function') renderCenterControls();
+                if (typeof updateEdgeGridUI === 'function') updateEdgeGridUI();
                 const isFinished = (currentStepCursor >= currentMovesList.length);
                 if (isFinished) {
                     isAutoPlaying = false;
                     renderPlayerTrack();
-                    if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers();
                     syncCenterStateFrom3D();
                     const st = isCubeFullySolved();
                     if (st.solved) {
@@ -2044,7 +2046,9 @@
             animateSingleMove(invMove, () => {
                 currentStepCursor--;
                 renderPlayerTrack();
-                if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers();
+                if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers(false, true);
+                if (typeof renderCenterControls === 'function') renderCenterControls();
+                if (typeof updateEdgeGridUI === 'function') updateEdgeGridUI();
             });
         }
 
@@ -2060,7 +2064,9 @@
                 }
                 currentStepCursor = targetCursor;
                 renderPlayerTrack();
-                if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers();
+                if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers(false, true);
+                if (typeof renderCenterControls === 'function') renderCenterControls();
+                if (typeof updateEdgeGridUI === 'function') updateEdgeGridUI();
                 if (currentStepCursor >= currentMovesList.length) {
                     syncCenterStateFrom3D();
                     const st = isCubeFullySolved();
@@ -2086,7 +2092,9 @@
             }
             currentStepCursor = targetCursor;
             renderPlayerTrack();
-            if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers();
+            if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers(false, true);
+            if (typeof renderCenterControls === 'function') renderCenterControls();
+            if (typeof updateEdgeGridUI === 'function') updateEdgeGridUI();
             if (currentStepCursor >= currentMovesList.length) {
                 syncCenterStateFrom3D();
                 const st = isCubeFullySolved();
@@ -2155,7 +2163,13 @@
             if (activeAnim) return;
             isAutoPlaying = false;
             const parsed = parseMoveString(token)[0];
-            if (parsed) animateSingleMove(parsed, () => { });
+            if (parsed) {
+                animateSingleMove(parsed, () => {
+                    if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers(false, true);
+                    if (typeof renderCenterControls === 'function') renderCenterControls();
+                    if (typeof updateEdgeGridUI === 'function') updateEdgeGridUI();
+                });
+            }
         }
 
         function scrambleCube(count = 14) {
@@ -2171,10 +2185,15 @@
                 last = f;
                 seq.push(f + mods[Math.floor(Math.random() * mods.length)]);
             }
+            userModifiedSlivers = {};
+            autoDerivedSlivers = {};
             buildSolvedCube();
             applyMovesInstant(seq.join(' '));
-            if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers();
+            if (typeof syncEditorFrom3DStickers === 'function') syncEditorFrom3DStickers(false, true);
             syncCenterStateFrom3D();
+            if (typeof renderCenterControls === 'function') renderCenterControls();
+            if (typeof updateEdgeGridUI === 'function') updateEdgeGridUI();
+            customCubeSnapshot = captureCubeSnapshot();
 
             const rawFaceletStr = ['U', 'R', 'F', 'D', 'L', 'B'].map(f => (editorState[f] || []).join('')).join('');
             const solResult = calculateCompleteWindmillSolution(rawFaceletStr);
@@ -2445,9 +2464,26 @@
                 }
             });
 
-            // 2. Этап 1 — Коцемба
+            // 2. Этап 1 — Коцемба (с резервным обходом через префиксный ход, если дерево поиска упёрлось в лимит узлов)
             const cubeInstance = Cube.fromString(faceletStr);
-            let stage1Str = cubeInstance.isSolved() ? "" : cubeInstance.solve();
+            let stage1Str = "";
+            if (!cubeInstance.isSolved()) {
+                const prefixes = ['', 'U', 'R', 'F', 'D', 'L', 'B'];
+                let found = false;
+                for (const p of prefixes) {
+                    try {
+                        const tmp = cubeInstance.clone();
+                        if (p) tmp.move(p);
+                        const s = tmp.solve(24);
+                        stage1Str = simplifyMoveSequence((p ? p + ' ' : '') + s);
+                        found = true;
+                        break;
+                    } catch (e) {}
+                }
+                if (!found) {
+                    throw new Error('Не удалось найти решение: проверьте корректность состояния куба.');
+                }
+            }
             let stage1Moves = parseMoveString(stage1Str);
             stage1Moves.forEach(m => {
                 m.stage = 1;
@@ -2521,7 +2557,7 @@
         let autoDerivedSlivers = {};
 
         function isSliverFacelet(face, idx) {
-            return (face !== 'U' && face !== 'D') && (idx % 3 === 2);
+            return (face !== 'U' && face !== 'D') && (idx % 3 === 0);
         }
 
         // Физические цвета деталей по стандарту cubejs (Кочемба)
@@ -2551,16 +2587,16 @@
             ['B', 'R']
         ];
 
-        // 8 угловых сливеров (выводятся однозначно по хиральности)
+        // 8 угловых сливеров (левая колонка idx=0,6 на боковых гранях — выводятся однозначно по хиральности)
         const CORNER_SLIVER_MAP = [
-            { cornerIdx: 0, piece: 'URF', sliverFace: 'F', sliverIdx: 2, sliverSlot: 2, slotA: 0, faceA: 'U', idxA: 8, slotB: 1, faceB: 'R', idxB: 0 },
-            { cornerIdx: 1, piece: 'UFL', sliverFace: 'L', sliverIdx: 2, sliverSlot: 2, slotA: 0, faceA: 'U', idxA: 6, slotB: 1, faceB: 'F', idxB: 0 },
-            { cornerIdx: 2, piece: 'ULB', sliverFace: 'B', sliverIdx: 2, sliverSlot: 2, slotA: 0, faceA: 'U', idxA: 0, slotB: 1, faceB: 'L', idxB: 0 },
-            { cornerIdx: 3, piece: 'UBR', sliverFace: 'R', sliverIdx: 2, sliverSlot: 2, slotA: 0, faceA: 'U', idxA: 2, slotB: 1, faceB: 'B', idxB: 0 },
-            { cornerIdx: 4, piece: 'DFR', sliverFace: 'F', sliverIdx: 8, sliverSlot: 1, slotA: 0, faceA: 'D', idxA: 2, slotB: 2, faceB: 'R', idxB: 6 },
-            { cornerIdx: 5, piece: 'DLF', sliverFace: 'L', sliverIdx: 8, sliverSlot: 1, slotA: 0, faceA: 'D', idxA: 0, slotB: 2, faceB: 'F', idxB: 6 },
-            { cornerIdx: 6, piece: 'DBL', sliverFace: 'B', sliverIdx: 8, sliverSlot: 1, slotA: 0, faceA: 'D', idxA: 6, slotB: 2, faceB: 'L', idxB: 6 },
-            { cornerIdx: 7, piece: 'DRB', sliverFace: 'R', sliverIdx: 8, sliverSlot: 1, slotA: 0, faceA: 'D', idxA: 8, slotB: 2, faceB: 'B', idxB: 6 }
+            { cornerIdx: 0, piece: 'URF', sliverFace: 'R', sliverIdx: 0, sliverSlot: 1, slotA: 0, faceA: 'U', idxA: 8, slotB: 2, faceB: 'F', idxB: 2 },
+            { cornerIdx: 1, piece: 'UFL', sliverFace: 'F', sliverIdx: 0, sliverSlot: 1, slotA: 0, faceA: 'U', idxA: 6, slotB: 2, faceB: 'L', idxB: 2 },
+            { cornerIdx: 2, piece: 'ULB', sliverFace: 'L', sliverIdx: 0, sliverSlot: 1, slotA: 0, faceA: 'U', idxA: 0, slotB: 2, faceB: 'B', idxB: 2 },
+            { cornerIdx: 3, piece: 'UBR', sliverFace: 'B', sliverIdx: 0, sliverSlot: 1, slotA: 0, faceA: 'U', idxA: 2, slotB: 2, faceB: 'R', idxB: 2 },
+            { cornerIdx: 4, piece: 'DFR', sliverFace: 'R', sliverIdx: 6, sliverSlot: 2, slotA: 0, faceA: 'D', idxA: 2, slotB: 1, faceB: 'F', idxB: 8 },
+            { cornerIdx: 5, piece: 'DLF', sliverFace: 'F', sliverIdx: 6, sliverSlot: 2, slotA: 0, faceA: 'D', idxA: 0, slotB: 1, faceB: 'L', idxB: 8 },
+            { cornerIdx: 6, piece: 'DBL', sliverFace: 'L', sliverIdx: 6, sliverSlot: 2, slotA: 0, faceA: 'D', idxA: 6, slotB: 1, faceB: 'B', idxB: 8 },
+            { cornerIdx: 7, piece: 'DRB', sliverFace: 'B', sliverIdx: 6, sliverSlot: 2, slotA: 0, faceA: 'D', idxA: 8, slotB: 1, faceB: 'R', idxB: 8 }
         ];
 
         function deduceThirdCornerColor(slotA, colA, slotB, colB, sliverSlot) {
@@ -2608,35 +2644,84 @@
                 }
             }
 
-            // 2. Вывод 4 рёберных сливеров среднего слоя по согласованию чётности перестановок
-            const wFR = state['R'] ? state['R'][3] : null; // Slot 8 (FR) широкая
-            const wFL = state['F'] ? state['F'][3] : null; // Slot 9 (FL) широкая
-            const wBL = state['L'] ? state['L'][3] : null; // Slot 10 (BL) широкая
-            const wBR = state['B'] ? state['B'][3] : null; // Slot 11 (BR) широкая
+            // 2. Вывод 4 рёберных сливеров среднего слоя (левая колонка idx=3: R_3, F_3, L_3, B_3)
+            const wFR = state['F'] ? state['F'][5] : null; // Slot 8 (FR) широкая
+            const wFL = state['L'] ? state['L'][5] : null; // Slot 9 (FL) широкая
+            const wBL = state['B'] ? state['B'][5] : null; // Slot 10 (BL) широкая
+            const wBR = state['R'] ? state['R'][5] : null; // Slot 11 (BR) широкая
 
             if (wFR && wFL && wBL && wBR) {
-                const midEdges = [['F', 'R'], ['F', 'L'], ['B', 'L'], ['B', 'R']];
-                const candF5 = userModifiedSlivers['F_5'] ? [state['F'][5]] : ['F', 'B', 'R', 'L'];
-                const candL5 = userModifiedSlivers['L_5'] ? [state['L'][5]] : ['F', 'B', 'R', 'L'];
-                const candB5 = userModifiedSlivers['B_5'] ? [state['B'][5]] : ['F', 'B', 'R', 'L'];
-                const candR5 = userModifiedSlivers['R_5'] ? [state['R'][5]] : ['F', 'B', 'R', 'L'];
+                // Определяем, какие 8 рёбер уже стоят в верхнем и нижнем слоях (у них оба цвета видимы и не сливеры)
+                const udEdgeSlots = [
+                    [state['U'] && state['U'][5], state['R'] && state['R'][1]], // UR
+                    [state['U'] && state['U'][7], state['F'] && state['F'][1]], // UF
+                    [state['U'] && state['U'][3], state['L'] && state['L'][1]], // UL
+                    [state['U'] && state['U'][1], state['B'] && state['B'][1]], // UB
+                    [state['D'] && state['D'][5], state['R'] && state['R'][7]], // DR
+                    [state['D'] && state['D'][1], state['F'] && state['F'][7]], // DF
+                    [state['D'] && state['D'][3], state['L'] && state['L'][7]], // DL
+                    [state['D'] && state['D'][7], state['B'] && state['B'][7]]  // DB
+                ];
+                const usedEdgeIdx = new Set();
+                let allUDVisible = true;
+                for (const pair of udEdgeSlots) {
+                    if (!pair[0] || !pair[1] || pair[0] === 'EMPTY' || pair[1] === 'EMPTY') {
+                        allUDVisible = false;
+                        break;
+                    }
+                    let found = -1;
+                    for (let eIdx = 0; eIdx < 12; eIdx++) {
+                        const ec = edgeColor[eIdx];
+                        if ((pair[0] === ec[0] && pair[1] === ec[1]) || (pair[0] === ec[1] && pair[1] === ec[0])) {
+                            found = eIdx;
+                            break;
+                        }
+                    }
+                    if (found !== -1 && !usedEdgeIdx.has(found)) {
+                        usedEdgeIdx.add(found);
+                    } else {
+                        allUDVisible = false;
+                        break;
+                    }
+                }
+
+                // Если все 8 рёбер U/D определены — 4 ребра среднего слоя однозначно являются оставшимися 4 из 12!
+                const remainingEdges = (allUDVisible && usedEdgeIdx.size === 8)
+                    ? edgeColor.filter((_, idx) => !usedEdgeIdx.has(idx))
+                    : [['F', 'R'], ['F', 'L'], ['B', 'L'], ['B', 'R']];
+
+                const allColors = ['U', 'D', 'F', 'B', 'R', 'L'];
+                const candFor = (wideCol, sliverKey, curVal) => {
+                    if (userModifiedSlivers[sliverKey]) return [curVal];
+                    const set = new Set();
+                    for (const ec of remainingEdges) {
+                        if (ec[0] === wideCol) set.add(ec[1]);
+                        if (ec[1] === wideCol) set.add(ec[0]);
+                    }
+                    return set.size > 0 ? Array.from(set) : allColors;
+                };
+
+                const candR3 = candFor(wFR, 'R_3', state['R'][3]);
+                const candF3 = candFor(wFL, 'F_3', state['F'][3]);
+                const candL3 = candFor(wBL, 'L_3', state['L'][3]);
+                const candB3 = candFor(wBR, 'B_3', state['B'][3]);
 
                 const validAssignments = [];
-                for (const f5 of candF5) {
-                    for (const l5 of candL5) {
-                        for (const b5 of candB5) {
-                            for (const r5 of candR5) {
-                                const p8 = [f5, wFR];
-                                const p9 = [wFL, l5];
-                                const p10 = [b5, wBL];
-                                const p11 = [wBR, r5];
+                for (const r3 of candR3) {
+                    for (const f3 of candF3) {
+                        for (const l3 of candL3) {
+                            for (const b3 of candB3) {
+                                const p8 = [wFR, r3];
+                                const p9 = [f3, wFL];
+                                const p10 = [wBL, l3];
+                                const p11 = [b3, wBR];
                                 const pieceSlots = [p8, p9, p10, p11];
                                 const matchedPieces = [];
                                 let ok = true;
                                 for (const p of pieceSlots) {
                                     let matched = -1;
-                                    for (let m = 0; m < 4; m++) {
-                                        const mec = midEdges[m];
+                                    for (let m = 0; m < remainingEdges.length; m++) {
+                                        const mec = remainingEdges[m];
                                         if ((p[0] === mec[0] && p[1] === mec[1]) || (p[0] === mec[1] && p[1] === mec[0])) {
                                             matched = m;
                                             break;
@@ -2649,7 +2734,7 @@
                                     matchedPieces.push(matched);
                                 }
                                 if (ok) {
-                                    validAssignments.push({ F5: f5, L5: l5, B5: b5, R5: r5 });
+                                    validAssignments.push({ R3: r3, F3: f3, L3: l3, B3: b3 });
                                 }
                             }
                         }
@@ -2658,10 +2743,10 @@
 
                 if (validAssignments.length === 1) {
                     const best = validAssignments[0];
-                    if (!userModifiedSlivers['F_5']) { state['F'][5] = best.F5; autoDerivedSlivers['F_5'] = true; anyChanged = true; }
-                    if (!userModifiedSlivers['L_5']) { state['L'][5] = best.L5; autoDerivedSlivers['L_5'] = true; anyChanged = true; }
-                    if (!userModifiedSlivers['B_5']) { state['B'][5] = best.B5; autoDerivedSlivers['B_5'] = true; anyChanged = true; }
-                    if (!userModifiedSlivers['R_5']) { state['R'][5] = best.R5; autoDerivedSlivers['R_5'] = true; anyChanged = true; }
+                    if (!userModifiedSlivers['R_3']) { state['R'][3] = best.R3; autoDerivedSlivers['R_3'] = true; anyChanged = true; }
+                    if (!userModifiedSlivers['F_3']) { state['F'][3] = best.F3; autoDerivedSlivers['F_3'] = true; anyChanged = true; }
+                    if (!userModifiedSlivers['L_3']) { state['L'][3] = best.L3; autoDerivedSlivers['L_3'] = true; anyChanged = true; }
+                    if (!userModifiedSlivers['B_3']) { state['B'][3] = best.B3; autoDerivedSlivers['B_3'] = true; anyChanged = true; }
                 } else if (validAssignments.length > 1) {
                     let bestAssignment = null;
                     const faces = ['U', 'R', 'F', 'D', 'L', 'B'];
@@ -2669,10 +2754,10 @@
                     for (const a of validAssignments) {
                         const testCopy = {};
                         faces.forEach(f => { testCopy[f] = state[f].slice(); });
-                        testCopy['F'][5] = a.F5;
-                        testCopy['L'][5] = a.L5;
-                        testCopy['B'][5] = a.B5;
-                        testCopy['R'][5] = a.R5;
+                        testCopy['R'][3] = a.R3;
+                        testCopy['F'][3] = a.F3;
+                        testCopy['L'][3] = a.L3;
+                        testCopy['B'][3] = a.B3;
 
                         const counts = { U:0, R:0, F:0, D:0, L:0, B:0 };
                         let complete = true;
@@ -2685,6 +2770,7 @@
                         const colorOk = Object.values(counts).every(c => c === 9);
 
                         let parityOk = false;
+                        let eoOk = false;
                         if (complete && typeof Cube !== 'undefined') {
                             try {
                                 const rawStr = faces.map(f => testCopy[f].join('')).join('');
@@ -2692,13 +2778,20 @@
                                 if (typeof c.cornerParity === 'function' && typeof c.edgeParity === 'function') {
                                     parityOk = (c.cornerParity() === c.edgeParity());
                                 }
+                                if (c.eo && c.eo.length === 12) {
+                                    let eoSum = 0;
+                                    for (let k = 0; k < 12; k++) eoSum += c.eo[k];
+                                    eoOk = (eoSum % 2 === 0);
+                                }
                             } catch(e) {}
                         }
 
-                        if (parityOk && colorOk) {
+                        if (parityOk && eoOk && colorOk) {
                             bestAssignment = a;
                             break;
-                        } else if (parityOk && !bestAssignment) {
+                        } else if (parityOk && eoOk && !bestAssignment) {
+                            bestAssignment = a;
+                        } else if (parityOk && colorOk && !bestAssignment) {
                             bestAssignment = a;
                         } else if (colorOk && !bestAssignment) {
                             bestAssignment = a;
@@ -2706,10 +2799,10 @@
                     }
 
                     if (!bestAssignment) bestAssignment = validAssignments[0];
-                    if (!userModifiedSlivers['F_5']) { state['F'][5] = bestAssignment.F5; autoDerivedSlivers['F_5'] = true; anyChanged = true; }
-                    if (!userModifiedSlivers['L_5']) { state['L'][5] = bestAssignment.L5; autoDerivedSlivers['L_5'] = true; anyChanged = true; }
-                    if (!userModifiedSlivers['B_5']) { state['B'][5] = bestAssignment.B5; autoDerivedSlivers['B_5'] = true; anyChanged = true; }
-                    if (!userModifiedSlivers['R_5']) { state['R'][5] = bestAssignment.R5; autoDerivedSlivers['R_5'] = true; anyChanged = true; }
+                    if (!userModifiedSlivers['R_3']) { state['R'][3] = bestAssignment.R3; autoDerivedSlivers['R_3'] = true; anyChanged = true; }
+                    if (!userModifiedSlivers['F_3']) { state['F'][3] = bestAssignment.F3; autoDerivedSlivers['F_3'] = true; anyChanged = true; }
+                    if (!userModifiedSlivers['L_3']) { state['L'][3] = bestAssignment.L3; autoDerivedSlivers['L_3'] = true; anyChanged = true; }
+                    if (!userModifiedSlivers['B_3']) { state['B'][3] = bestAssignment.B3; autoDerivedSlivers['B_3'] = true; anyChanged = true; }
                 }
             }
 
@@ -2734,7 +2827,7 @@
                 editorState[f] = sampleStr.slice(fi * 9, (fi + 1) * 9).split('');
             });
             ['L', 'F', 'R', 'B'].forEach(f => {
-                [2, 5, 8].forEach(idx => {
+                [0, 3, 6].forEach(idx => {
                     autoDerivedSlivers[`${f}_${idx}`] = true;
                 });
             });
@@ -3192,7 +3285,7 @@
                                 colTitle = `${pInfo.name} [${pInfo.piece}] — Клик: окрасить, ПКМ: очистить`;
                             } else if (face !== 'U' && face !== 'D') {
                                 const rowNum = Math.floor(i / 3) + 1;
-                                const colKind = (i % 3 === 0) ? 'Широкая полоса' : ((i % 3 === 1) ? 'Центральная колонка' : 'Узкий сливер');
+                                const colKind = (i % 3 === 0) ? 'Узкий сливер' : ((i % 3 === 1) ? 'Центральная колонка' : 'Широкая полоса');
                                 colTitle = (i === 4) ? `Центр грани ${face}` : `${face} · ${colKind} (ряд ${rowNum})`;
                             }
                             st.title = colTitle;
@@ -3532,7 +3625,7 @@
             }
         }
 
-        function syncEditorFrom3DStickers(runAutoDeduce = true) {
+        function syncEditorFrom3DStickers(runAutoDeduce = false, readAllFrom3D = true) {
             if (!cubies || cubies.length < 26) return;
             ['U', 'R', 'F', 'D', 'L', 'B'].forEach(f => {
                 for (let r = 0; r < 3; r++) {
@@ -3557,9 +3650,9 @@
                             }
                             if (matchedSticker) {
                                 const col = (matchedSticker.color === 'EMPTY') ? null : matchedSticker.color;
-                                // Если сливер уже выведен автоматически или ещё не введён вручную,
-                                // не затираем его дефолтным цветом грани из 3D
-                                if (!isSliver || userModifiedSlivers[sliverKey]) {
+                                // При чтении реальной 3D-модели (после ходов/скрембла) считываем ВСЕ 54 наклейки включая сливеры.
+                                // В режиме 3D-окрашивания (readAllFrom3D=false) не затираем автоматически выведенные сливеры.
+                                if (readAllFrom3D || !isSliver || userModifiedSlivers[sliverKey]) {
                                     editorState[f][idx] = col;
                                 }
                             }
@@ -4327,7 +4420,7 @@
 
         function solveFrom3DColors(forceAccept = false) {
             if (activeAnim) return;
-            syncEditorFrom3DStickers();
+            syncEditorFrom3DStickers(true, false);
             autoDeduceSlivers(editorState);
             sync3DStickersFromEditor();
             updateEditorUI();
@@ -4357,7 +4450,9 @@
                 setTimeout(() => {
                     try {
                         const solResult = calculateCompleteWindmillSolution(rawFaceletStr);
-                        loadCustomState(rawFaceletStr, solResult.fullMovesList, true);
+                        // При валидном состоянии воссоздаём точную физическую 3D-геометрию Windmill Cube,
+                        // чтобы при воспроизведении решения детали и углы встали идеально ровно
+                        loadCustomState(rawFaceletStr, solResult.fullMovesList, !val.valid);
                         setShapeInteractionMode('flip');
                         if (solResult.fullMovesList.length === 0) {
                             update3DHintText('🎉 КУБ УЖЕ ПОЛНОСТЬЮ СОБРАН! Все 6 граней и центры на месте! 🏆');
@@ -4396,7 +4491,8 @@
                 const doFix = confirm(alertMsg);
                 if (doFix) {
                     applyReconciledFacelets(rec.faceletStr);
-                    loadCustomState(rec.faceletStr, rec.solution, true);
+                    const solResult = calculateCompleteWindmillSolution(rec.faceletStr);
+                    loadCustomState(rec.faceletStr, solResult.fullMovesList, false);
                     setShapeInteractionMode('flip');
                     update3DHintText(`✨ Окрас скорректирован (${diffs} накл.). Сборка готова: ${currentMovesList.length} ходов ▶`);
                     return;
@@ -4573,7 +4669,7 @@
             syncEditorFrom3DStickers();
         }
 
-        // Применить скрамбл-строку (например "R U2 F' L") к развёртке
+        // Применить скрамбл-строку (например "R U2 F' L") к развёртке и 3D-модели
         function applyScrambleToEditor() {
             const inp = document.getElementById('editor-scramble-input');
             if (!inp || !inp.value.trim()) return;
@@ -4585,13 +4681,14 @@
             try {
                 const c = new Cube();
                 c.move(str);
-                const facelets = c.asString(); // 54 chars: U(9), R(9), F(9), D(9), L(9), B(9)
-                const faces = ['U', 'R', 'F', 'D', 'L', 'B'];
-                faces.forEach((f, fi) => {
-                    editorState[f] = facelets.slice(fi * 9, (fi + 1) * 9).split('');
-                });
-                sync3DStickersFromEditor();
-                updateEditorUI();
+                userModifiedSlivers = {};
+                autoDerivedSlivers = {};
+                buildSolvedCube();
+                applyMovesInstant(str);
+                syncEditorFrom3DStickers(false, true);
+                syncCenterStateFrom3D();
+                if (typeof renderCenterControls === 'function') renderCenterControls();
+                if (typeof updateEdgeGridUI === 'function') updateEdgeGridUI();
             } catch (err) {
                 alert('Некорректная формула ходов: ' + err.message);
             }
@@ -4630,7 +4727,7 @@
                     try {
                         const solResult = calculateCompleteWindmillSolution(rawFaceletStr);
                         closeEditor();
-                        loadCustomState(rawFaceletStr, solResult.fullMovesList, true);
+                        loadCustomState(rawFaceletStr, solResult.fullMovesList, !val.valid);
                         if (solResult.fullMovesList.length === 0) {
                             update3DHintText('🎉 КУБ УЖЕ ПОЛНОСТЬЮ СОБРАН! Цвета сошлись и центры выровнены! 🏆');
                         } else if (solResult.stage1Count === 0 && solResult.stage2Count > 0) {
@@ -4672,7 +4769,8 @@
                 if (doFix) {
                     applyReconciledFacelets(rec.faceletStr);
                     closeEditor();
-                    loadCustomState(rec.faceletStr, rec.solution, true);
+                    const solResult = calculateCompleteWindmillSolution(rec.faceletStr);
+                    loadCustomState(rec.faceletStr, solResult.fullMovesList, false);
                     update3DHintText(`✨ Окрас скорректирован (${diffs} накл.). Сборка готова: ${currentMovesList.length} ходов ▶`);
                 }
             } else {
@@ -4707,12 +4805,13 @@
                 customCubeSnapshot = captureCubeSnapshot();
             } else {
                 ['F', 'R', 'B', 'L'].forEach(f => { CENTER_STATE[f].deg = 0; });
-                renderCenterControls();
                 buildSolvedCube();
                 const setupMoves = invertMoveSequence(solMoves);
                 applyMovesInstant(setupMoves);
-                syncEditorFrom3DStickers();
+                syncEditorFrom3DStickers(false, true);
                 syncCenterStateFrom3D();
+                renderCenterControls();
+                updateEdgeGridUI();
                 customCubeSnapshot = captureCubeSnapshot();
             }
 
@@ -5021,7 +5120,7 @@
                     btnPaintHud.style.color = 'var(--cyan)';
                 }
                 if (pal3d) pal3d.style.display = 'none';
-                update3DHintText('Режим обмена: кликните первое ребро, затем второе ребро в 3D!');
+                update3DHintText('Режим обмена: кликните 1-е ребро или угол (в т.ч. верх ↔ низ), затем 2-е в 3D!');
             } else {
                 if (btnFlipHud) btnFlipHud.className = 'btn-green';
                 if (btnSwapHud) btnSwapHud.className = '';
@@ -5062,6 +5161,7 @@
                 speed: 0.22,
                 onDone: () => {
                     snapCubieQuaternion(cubieMesh);
+                    syncEditorFrom3DStickers(false, true);
                     updateEdgeGridUI();
                     if (onDone) onDone();
                 }
@@ -5074,8 +5174,17 @@
                 v1 = UY.clone().multiplyScalar(g.y);
                 v2 = new THREE.Vector3().addScaledVector(UX, g.x).addScaledVector(UZ, g.z).normalize();
             } else {
-                v1 = UZ.clone().multiplyScalar(g.z);
-                v2 = UX.clone().multiplyScalar(g.x);
+                // Для 4 боковых рёбер среднего слоя (FR, FL, BL, BR) задаём правый циклический базис с v3 = +UY,
+                // чтобы обмен боковых углов/рёбер не переворачивал деталь вверх ногами и не путал широкую сторону со сливером
+                if (g.x === 1 && g.z === 1) {
+                    v1 = UZ.clone(); v2 = UX.clone(); // FR: v1 x v2 = +UY
+                } else if (g.x === -1 && g.z === 1) {
+                    v1 = UX.clone().negate(); v2 = UZ.clone(); // FL: v1 x v2 = +UY
+                } else if (g.x === -1 && g.z === -1) {
+                    v1 = UZ.clone().negate(); v2 = UX.clone().negate(); // BL: v1 x v2 = +UY
+                } else {
+                    v1 = UX.clone(); v2 = UZ.clone().negate(); // BR: v1 x v2 = +UY
+                }
             }
             const v3 = new THREE.Vector3().crossVectors(v1, v2).normalize();
             return new THREE.Matrix4().makeBasis(v1, v2, v3);
@@ -5104,6 +5213,7 @@
             snapCubieQuaternion(meshB);
             meshB.userData.grid.copy(gA);
 
+            syncEditorFrom3DStickers(false, true);
             meshA.material.emissive.setHex(0x10b981);
             meshB.material.emissive.setHex(0x10b981);
             setTimeout(() => {
@@ -5212,10 +5322,10 @@
                         const g = stickerInfo.cubie.userData.grid;
                         let isSliver = false;
                         let isWide = false;
-                        if (tag === 'F') { isSliver = (g.x === 1); isWide = (g.x === -1); }
-                        else if (tag === 'R') { isSliver = (g.z === -1); isWide = (g.z === 1); }
-                        else if (tag === 'B') { isSliver = (g.x === -1); isWide = (g.x === 1); }
-                        else if (tag === 'L') { isSliver = (g.z === 1); isWide = (g.z === -1); }
+                        if (tag === 'F') { isSliver = (g.x === -1); isWide = (g.x === 1); }
+                        else if (tag === 'R') { isSliver = (g.z === 1); isWide = (g.z === -1); }
+                        else if (tag === 'B') { isSliver = (g.x === 1); isWide = (g.x === -1); }
+                        else if (tag === 'L') { isSliver = (g.z === -1); isWide = (g.z === 1); }
                         if (isSliver) stripDesc = ' · Узкая полоска (сливер)';
                         else if (isWide) stripDesc = ' · Широкая грань';
                         else stripDesc = ' · Центр';
@@ -5274,7 +5384,22 @@
                             }
                         }
                     } else if (info.kind === 'corner') {
-                        update3DHintText(`📐 ${info.name} · Кликните, чтобы довернуть угол на 120°!`);
+                        if (shapeInteractionMode === 'swap') {
+                            if (!selectedSwapCubie) {
+                                update3DHintText(`🔀 Кликните ${info.name}, чтобы выбрать угол для обмена (в т.ч. верх ↔ низ)`);
+                            } else {
+                                const selInfo = getCubieClassification(selectedSwapCubie);
+                                if (selInfo && selInfo.kind === 'corner') {
+                                    update3DHintText(`🔀 Поменять ${selInfo.name} ↔ ${info.name}? Кликните для обмена!`);
+                                } else {
+                                    update3DHintText(`🔀 Выбрано ребро. Кликните другое ребро или пустое место для отмены.`);
+                                }
+                            }
+                        } else {
+                            const isFromOpp = mesh.userData.homeGrid && (mesh.userData.homeGrid.y !== mesh.userData.grid.y);
+                            const layerTag = isFromOpp ? 'зеркальный угол (с противоположного слоя)' : 'свой слой';
+                            update3DHintText(`📐 ${info.name} [${layerTag}] · ЛКМ: перебор всех 6 положений, ПКМ: зеркалить верх↔низ`);
+                        }
                     } else if (info.kind === 'ud-center') {
                         update3DHintText(`🎯 ${info.name} · Кликните для поворота на 90°`);
                     }
@@ -5316,7 +5441,7 @@
                                 update3DHintText('Центры задают ориентацию граней и не очищаются');
                             } else {
                                 setCubieStickerColor(stickerInfo.cubie, stickerInfo.sticker, 'EMPTY');
-                                syncEditorFrom3DStickers();
+                                syncEditorFrom3DStickers(true, false);
                                 update3DHintText('Наклейка очищена (ПКМ)');
                             }
                         } else {
@@ -5329,7 +5454,7 @@
                                 return;
                             }
                             setCubieStickerColor(stickerInfo.cubie, stickerInfo.sticker, activeBrush);
-                            syncEditorFrom3DStickers();
+                            syncEditorFrom3DStickers(true, false);
                             update3DHintText(`✔ Наклейка окрашена в ${COLOR_NAMES[activeBrush]}!`);
                             stickerInfo.cubie.material.emissive.setHex(0x38bdf8);
                             setTimeout(() => {
@@ -5348,7 +5473,7 @@
                     } else if (info.kind === 'edge') {
                         handleEdgeInteraction(mesh);
                     } else if (info.kind === 'corner') {
-                        twistCornerMesh(mesh);
+                        handleCornerInteraction(mesh, e);
                     } else if (info.kind === 'ud-center') {
                         rotateUDCenter(mesh);
                     }
@@ -5363,7 +5488,134 @@
             }
         }
 
-        function twistCornerMesh(mesh) {
+        function getCornerSlotBasis(g) {
+            const v1 = UY.clone().multiplyScalar(g.y);
+            let v2, v3;
+            if (g.x * g.y * g.z < 0) {
+                v2 = UX.clone().multiplyScalar(g.x);
+                v3 = UZ.clone().multiplyScalar(g.z);
+            } else {
+                v2 = UZ.clone().multiplyScalar(g.z);
+                v3 = UX.clone().multiplyScalar(g.x);
+            }
+            return new THREE.Matrix4().makeBasis(v1, v2, v3);
+        }
+
+        function swapCornerMeshes(meshA, meshB, onDone) {
+            if (activeAnim || !meshA || !meshB || meshA === meshB) return;
+
+            const gA = meshA.userData.grid.clone();
+            const gB = meshB.userData.grid.clone();
+
+            const frameA = getCornerSlotBasis(gA);
+            const frameB = getCornerSlotBasis(gB);
+
+            const rAtoB = frameB.clone().multiply(frameA.clone().invert());
+            const rBtoA = frameA.clone().multiply(frameB.clone().invert());
+
+            const qDeltaA = new THREE.Quaternion().setFromRotationMatrix(rAtoB);
+            const qDeltaB = new THREE.Quaternion().setFromRotationMatrix(rBtoA);
+
+            meshA.quaternion.premultiply(qDeltaA);
+            snapCubieQuaternion(meshA);
+            meshA.userData.grid.copy(gB);
+
+            meshB.quaternion.premultiply(qDeltaB);
+            snapCubieQuaternion(meshB);
+            meshB.userData.grid.copy(gA);
+
+            syncEditorFrom3DStickers(false, true);
+            meshA.material.emissive.setHex(0x10b981);
+            meshB.material.emissive.setHex(0x10b981);
+            setTimeout(() => {
+                meshA.material.emissive.setHex(0x000000);
+                meshB.material.emissive.setHex(0x000000);
+                updateEdgeGridUI();
+                if (onDone) onDone();
+            }, 220);
+        }
+
+        function handleCornerInteraction(mesh, e) {
+            if (activeAnim || !mesh) return;
+            const info = getCubieClassification(mesh);
+
+            if (shapeInteractionMode === 'swap') {
+                if (!selectedSwapCubie) {
+                    selectedSwapCubie = mesh;
+                    mesh.material.emissive.setHex(0xec4899);
+                    update3DHintText(`Выбран ${info.name}. Кликните второй угол (верхний или нижний) для обмена!`);
+                } else if (selectedSwapCubie === mesh) {
+                    selectedSwapCubie.material.emissive.setHex(0x000000);
+                    selectedSwapCubie = null;
+                    twistCornerMesh(mesh, -1);
+                } else {
+                    const selInfo = getCubieClassification(selectedSwapCubie);
+                    if (!selInfo || selInfo.kind !== 'corner') {
+                        selectedSwapCubie.material.emissive.setHex(0x000000);
+                        selectedSwapCubie = mesh;
+                        mesh.material.emissive.setHex(0xec4899);
+                        update3DHintText(`Выбран ${info.name}. Кликните второй угол для обмена!`);
+                        return;
+                    }
+                    const first = selectedSwapCubie;
+                    selectedSwapCubie = null;
+                    first.material.emissive.setHex(0x000000);
+                    swapCornerMeshes(first, mesh, () => {
+                        update3DHintText(`Углы ${selInfo.key} ↔ ${info.key} успешно поменялись местами!`);
+                    });
+                }
+                return;
+            }
+
+            const isRightClick = e && (pointerDownCoord.button === 2 || e.button === 2);
+            const g = mesh.userData.grid;
+            const oppMesh = findCubieAtGrid(g.x, -g.y, g.z);
+
+            if (isRightClick) {
+                // ПКМ по углу: мгновенный обмен с противоположным слоем (верх ↔ низ),
+                // чтобы получить зеркальную форму угла в 1 клик без вращения камеры
+                if (oppMesh && oppMesh !== mesh) {
+                    mesh.userData.twistClicks = 0;
+                    oppMesh.userData.twistClicks = 0;
+                    swapCornerMeshes(mesh, oppMesh, () => {
+                        const cur = findCubieAtGrid(g.x, g.y, g.z);
+                        const fromOpp = cur && cur.userData.homeGrid && (cur.userData.homeGrid.y !== g.y);
+                        update3DHintText(`🔄 ${info.name}: установлен ${fromOpp ? 'зеркальный угол (с противоположного слоя)' : 'родной угол'}! Кликайте ЛКМ для поворота.`);
+                    });
+                }
+                return;
+            }
+
+            // ЛКМ по углу: плавный перебор всех 6 физических положений:
+            // клики 1–2: повороты -120° и +120° текущего угла;
+            // клик 3: возврат в 0° + автоматический обмен с противоположным слоем (верх ↔ низ);
+            // клики 4–5: повороты -120° и +120° зеркального угла;
+            // клик 6: возврат исходного угла в 0°!
+            const clicks = (mesh.userData.twistClicks || 0) % 3;
+            if (clicks < 2) {
+                mesh.userData.twistClicks = clicks + 1;
+                twistCornerMesh(mesh, -1, () => {
+                    const fromOpp = mesh.userData.homeGrid && (mesh.userData.homeGrid.y !== mesh.userData.grid.y);
+                    const posNum = (fromOpp ? 3 : 0) + mesh.userData.twistClicks + 1;
+                    update3DHintText(`📐 ${info.name} — положение ${posNum}/6 (${fromOpp ? 'зеркальный угол' : 'свой слой'}, ${mesh.userData.twistClicks * 120}°)`);
+                });
+            } else {
+                mesh.userData.twistClicks = 0;
+                twistCornerMesh(mesh, -1, () => {
+                    if (oppMesh && oppMesh !== mesh) {
+                        oppMesh.userData.twistClicks = 0;
+                        swapCornerMeshes(mesh, oppMesh, () => {
+                            const cur = findCubieAtGrid(g.x, g.y, g.z);
+                            const fromOpp = cur && cur.userData.homeGrid && (cur.userData.homeGrid.y !== g.y);
+                            const posNum = fromOpp ? 4 : 1;
+                            update3DHintText(`📐 ${info.name} — положение ${posNum}/6 (${fromOpp ? 'зеркальный угол, 0°' : 'исходный угол, 0°'})`);
+                        });
+                    }
+                });
+            }
+        }
+
+        function twistCornerMesh(mesh, dir = -1, onDone = null) {
             if (activeAnim || !mesh) return;
             const g = mesh.userData.grid;
             const worldPos = new THREE.Vector3()
@@ -5375,13 +5627,19 @@
             activeAnim = {
                 targets: [mesh],
                 axis: cornerAxis,
-                totalAngle: (2 * Math.PI) / 3,
+                totalAngle: dir * ((2 * Math.PI) / 3),
                 currentAngle: 0,
                 speed: 0.22,
                 onDone: () => {
                     snapCubieQuaternion(mesh);
-                    const info = getCubieClassification(mesh);
-                    update3DHintText(`📐 ${info ? info.name : 'Угол'} довёрнут на 120°!`);
+                    syncEditorFrom3DStickers(false, true);
+                    updateEdgeGridUI();
+                    if (onDone) {
+                        onDone();
+                    } else {
+                        const info = getCubieClassification(mesh);
+                        update3DHintText(`📐 ${info ? info.name : 'Угол'} довёрнут на 120°!`);
+                    }
                 }
             };
         }
@@ -5499,31 +5757,7 @@
         function solveCurrentShape(forceAccept = false) {
             if (activeAnim) return;
 
-            let flippedCount = 0;
-            EDGE_DEFINITIONS.forEach(def => {
-                const cubie = findCubieAtGrid(def.gx, def.gy, def.gz);
-                if (getEdgeMeshStatus(cubie, def.layer)) flippedCount++;
-            });
-
-            if (flippedCount % 2 !== 0 && !forceAccept) {
-                const ok = confirm(`Внимание: вывернуто нечётное число рёбер (${flippedCount}). На кубике Рубика возможно собрать только чётное число перевёрнутых рёбер (2, 4...). Вывернуть парное ребро автоматически для собираемости?`);
-                if (!ok) return;
-                const complement = EDGE_DEFINITIONS.find(def => {
-                    const c = findCubieAtGrid(def.gx, def.gy, def.gz);
-                    return !getEdgeMeshStatus(c, def.layer);
-                });
-                if (complement) {
-                    const m = findCubieAtGrid(complement.gx, complement.gy, complement.gz);
-                    flipEdgeMesh(m, () => {
-                        setTimeout(() => solveCurrentShape(false), 120);
-                    });
-                    return;
-                }
-            }
-
-            editorFromModel();
-            autoDeduceSlivers(editorState);
-            sync3DStickersFromEditor();
+            syncEditorFrom3DStickers(false, true);
             updateEditorUI();
 
             const faces = ['U', 'R', 'F', 'D', 'L', 'B'];
@@ -5548,7 +5782,8 @@
                     );
                     if (doFix) {
                         applyReconciledFacelets(rec.faceletStr);
-                        loadCustomState(rec.faceletStr, rec.solution, true);
+                        const solResult = calculateCompleteWindmillSolution(rec.faceletStr);
+                        loadCustomState(rec.faceletStr, solResult.fullMovesList, false);
                         update3DHintText(`✨ Окрас принят с авто-коррекцией (${diffs} накл.). Сборка готова ▶`);
                         return;
                     }
@@ -5565,7 +5800,9 @@
             if (hudForceContainer) hudForceContainer.style.display = 'none';
             try {
                 const solResult = calculateCompleteWindmillSolution(faceletStr);
-                loadCustomState(faceletStr, solResult.fullMovesList, true);
+                // Если куб валиден, гарантируем согласованность 3D-геометрии и цветов (перестройка при необходимости не ломает форму,
+                // а при физически перемешанном 3D-кубе полностью совпадает с его реальным состоянием)
+                loadCustomState(faceletStr, solResult.fullMovesList, !val.valid);
                 if (solResult.fullMovesList.length === 0) {
                     update3DHintText('🎉 КУБ УЖЕ ПОЛНОСТЬЮ СОБРАН! Цвета сошлись и центры выровнены! 🏆');
                 } else if (solResult.stage1Count === 0 && solResult.stage2Count > 0) {
@@ -5665,7 +5902,7 @@
             renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
             renderer.domElement.addEventListener('pointerup', onCanvasPointerUp);
             renderer.domElement.addEventListener('contextmenu', (e) => {
-                if (shapeInteractionMode === 'paint') e.preventDefault();
+                e.preventDefault();
             });
 
             initSolverBackground();
