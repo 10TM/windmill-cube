@@ -1022,8 +1022,17 @@
             }
         }
     </style>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script>
+        window.addEventListener('error', function(ev) {
+            const el = document.getElementById('algo-desc');
+            if (el) {
+                el.style.color = '#fca5a5';
+                el.innerText = '❌ JS Ошибка: ' + (ev.message || ev) + (ev.lineno ? ' (строка ' + ev.lineno + ')' : '');
+            }
+        });
+    </script>
+    <script src="three.min.js"></script>
+    <script src="OrbitControls.js"></script>
     <script src="cube.js"></script>
     <script src="solve.js"></script>
     <script>
@@ -1109,7 +1118,7 @@
                 </label>
                 <div style="display:flex; gap:5px;">
                     <button id="btn-lock-centers" class="shape-preset-btn" style="flex:1; font-size:0.71rem; padding:5px 4px; color:var(--cyan); border-color:rgba(56,189,248,0.4);" onclick="toggleLockCenters()" title="Защитить центры кубика от случайного перекрашивания">🔒 Центры заблокированы</button>
-                    <button class="shape-preset-btn" style="flex:1; font-size:0.71rem; padding:5px 4px;" onclick="restoreStandardCenters()" title="Восстановить цвета центров по умолчанию (U:Жёлтый, F:Красный, R:Зелёный, D:Белый, L:Синий, B:Оранжевый)">🛠 Сбросить центры</button>
+                    <button class="shape-preset-btn" style="flex:1; font-size:0.71rem; padding:5px 4px;" onclick="restoreStandardCenters()" title="Восстановить цвета центров по умолчанию (U:Белый, F:Красный, R:Синий, D:Жёлтый, L:Зелёный, B:Оранжевый)">🛠 Сбросить центры</button>
                 </div>
                 <div style="display:flex; gap:5px;">
                     <button class="shape-preset-btn" style="flex:1; font-size:0.71rem; padding:5px 4px;" onclick="resetAllStickersToSolved()">✨ Собранные цвета</button>
@@ -1485,23 +1494,23 @@
          * физическим траекториям без единого перекоса и без искажения пропорций!
          */
         const FACE_COLORS = {
-            U: 0xfacc15, // Сверху — Жёлтый (как при сборке 2-го и 3-го слоя на Ruwix)
-            D: 0xf8fafc, // Снизу — Белый
+            U: 0xf8fafc, // Сверху — Белый
+            D: 0xfacc15, // Снизу — Жёлтый
             F: 0xdc2626, // Спереди — Красный (стандартный физический кубик)
             B: 0xff5500, // Сзади — Оранжевый
-            R: 0x16a34a, // Справа — Зелёный
-            L: 0x0284c7, // Слева — Синий
+            R: 0x0284c7, // Справа — Синий
+            L: 0x16a34a, // Слева — Зелёный
             BODY: 0x111827, // Чёрный пластик корпуса
             EMPTY: 0x334155 // Не закрашено (серый)
         };
 
         const COLOR_NAMES = {
-            U: 'Жёлтый (U)',
-            D: 'Белый (D)',
+            U: 'Белый (U)',
+            D: 'Жёлтый (D)',
             F: 'Красный (F)',
             B: 'Оранжевый (B)',
-            R: 'Зелёный (R)',
-            L: 'Синий (L)',
+            R: 'Синий (R)',
+            L: 'Зелёный (L)',
             EMPTY: 'Серый (пусто)'
         };
 
@@ -1716,12 +1725,119 @@
          */
         const container = document.getElementById('canvas-container');
         const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(38, container.clientWidth / container.clientHeight, 0.1, 100);
+        const initW = Math.max(container.clientWidth || window.innerWidth || 800, 1);
+        const initH = Math.max(container.clientHeight || window.innerHeight || 600, 1);
+        const camera = new THREE.PerspectiveCamera(38, initW / initH, 0.1, 100);
         camera.position.set(5.2, 4.2, 6.2);
 
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setSize(container.clientWidth, container.clientHeight);
-        renderer.setPixelRatio(window.devicePixelRatio);
+        function createCanvas2DFallbackRenderer() {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            let width = 800, height = 600, dpr = 1;
+            const mvp = new THREE.Matrix4();
+            const projView = new THREE.Matrix4();
+            const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+            const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), triN = new THREE.Vector3();
+            const lightDir = new THREE.Vector3(0.45, 0.75, 0.55).normalize();
+
+            return {
+                domElement: canvas,
+                isFallback2D: true,
+                setPixelRatio(r) { dpr = Math.min(r || 1, 2); },
+                setSize(w, h) {
+                    width = Math.max(w || 1, 1);
+                    height = Math.max(h || 1, 1);
+                    canvas.width = Math.round(width * dpr);
+                    canvas.height = Math.round(height * dpr);
+                    canvas.style.width = width + 'px';
+                    canvas.style.height = height + 'px';
+                },
+                render(sc, cam) {
+                    if (!ctx) return;
+                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                    ctx.fillStyle = '#0b0f19';
+                    ctx.fillRect(0, 0, width, height);
+
+                    cam.updateMatrixWorld();
+                    projView.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+
+                    const tris = [];
+                    const hw = width * 0.5, hh = height * 0.5;
+
+                    for (let mIdx = 0; mIdx < cubies.length; mIdx++) {
+                        const mesh = cubies[mIdx];
+                        mesh.updateMatrixWorld();
+                        mvp.multiplyMatrices(projView, mesh.matrixWorld);
+                        const posAttr = mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.position;
+                        const colAttr = mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.color;
+                        if (!posAttr || !colAttr) continue;
+
+                        const emHex = (mesh.material && mesh.material.emissive) ? mesh.material.emissive.getHex() : 0;
+                        const emR = ((emHex >> 16) & 255) * 0.35;
+                        const emG = ((emHex >> 8) & 255) * 0.35;
+                        const emB = (emHex & 255) * 0.35;
+
+                        for (let i = 0; i < posAttr.count; i += 3) {
+                            v0.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+                            v1.fromBufferAttribute(posAttr, i + 1).applyMatrix4(mesh.matrixWorld);
+                            v2.fromBufferAttribute(posAttr, i + 2).applyMatrix4(mesh.matrixWorld);
+
+                            e1.subVectors(v1, v0);
+                            e2.subVectors(v2, v0);
+                            triN.crossVectors(e1, e2).normalize();
+                            const shade = 0.68 + 0.32 * Math.max(0, triN.dot(lightDir));
+
+                            v0.applyMatrix4(projView);
+                            v1.applyMatrix4(projView);
+                            v2.applyMatrix4(projView);
+                            if (v0.z < -1 || v0.z > 1 || v1.z < -1 || v1.z > 1 || v2.z < -1 || v2.z > 1) continue;
+
+                            const sx0 = (v0.x * 0.5 + 0.5) * width, sy0 = (-v0.y * 0.5 + 0.5) * height;
+                            const sx1 = (v1.x * 0.5 + 0.5) * width, sy1 = (-v1.y * 0.5 + 0.5) * height;
+                            const sx2 = (v2.x * 0.5 + 0.5) * width, sy2 = (-v2.y * 0.5 + 0.5) * height;
+
+                            // Backface culling (CCW front-facing -> negative signed area in Y-down screen coords)
+                            if ((sx1 - sx0) * (sy2 - sy0) - (sy1 - sy0) * (sx2 - sx0) >= 0) continue;
+
+                            const r = Math.min(255, Math.round(colAttr.getX(i) * 255 * shade + emR));
+                            const g = Math.min(255, Math.round(colAttr.getY(i) * 255 * shade + emG));
+                            const b = Math.min(255, Math.round(colAttr.getZ(i) * 255 * shade + emB));
+                            tris.push({
+                                z: (v0.z + v1.z + v2.z) / 3,
+                                sx0, sy0, sx1, sy1, sx2, sy2,
+                                fill: `rgb(${r},${g},${b})`
+                            });
+                        }
+                    }
+
+                    tris.sort((a, b) => b.z - a.z);
+                    for (let i = 0; i < tris.length; i++) {
+                        const t = tris[i];
+                        ctx.beginPath();
+                        ctx.moveTo(t.sx0, t.sy0);
+                        ctx.lineTo(t.sx1, t.sy1);
+                        ctx.lineTo(t.sx2, t.sy2);
+                        ctx.closePath();
+                        ctx.fillStyle = t.fill;
+                        ctx.fill();
+                    }
+                }
+            };
+        }
+
+        let renderer;
+        try {
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+        } catch (webglErr1) {
+            try {
+                renderer = new THREE.WebGLRenderer({ antialias: false, failIfMajorPerformanceCaveat: false });
+            } catch (webglErr2) {
+                console.warn('WebGL недоступен, используется программный 2D-Canvas 3D рендер:', webglErr2);
+                renderer = createCanvas2DFallbackRenderer();
+            }
+        }
+        renderer.setSize(initW, initH);
+        renderer.setPixelRatio(window.devicePixelRatio || 1);
         container.appendChild(renderer.domElement);
 
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -2223,11 +2339,11 @@
          * ============================================================================
          */
         const COLOR_INFO = {
-            U: { name: 'Жёлтый (U)', hex: '#facc15', key: '1' },
-            R: { name: 'Зелёный (R)', hex: '#16a34a', key: '2' },
+            U: { name: 'Белый (U)', hex: '#f8fafc', key: '1' },
+            R: { name: 'Синий (R)', hex: '#0284c7', key: '2' },
             F: { name: 'Красный (F)', hex: '#dc2626', key: '3' },
-            D: { name: 'Белый (D)', hex: '#f8fafc', key: '4' },
-            L: { name: 'Синий (L)', hex: '#0284c7', key: '5' },
+            D: { name: 'Жёлтый (D)', hex: '#facc15', key: '4' },
+            L: { name: 'Зелёный (L)', hex: '#16a34a', key: '5' },
             B: { name: 'Оранжевый (B)', hex: '#ff5500', key: '6' }
         };
 
@@ -2267,9 +2383,9 @@
 
         const CENTER_STATE = {
             F: { deg: 0, hex: '#dc2626', label: 'F (Красный)' },
-            R: { deg: 0, hex: '#16a34a', label: 'R (Зелёный)' },
+            R: { deg: 0, hex: '#0284c7', label: 'R (Синий)' },
             B: { deg: 0, hex: '#ff5500', label: 'B (Оранжевый)' },
-            L: { deg: 0, hex: '#0284c7', label: 'L (Синий)' }
+            L: { deg: 0, hex: '#16a34a', label: 'L (Зелёный)' }
         };
 
         // Упрощение последовательностей ходов: сложение одинаковых ходов подряд и сокращение взаимно обратных
@@ -2452,7 +2568,10 @@
         // Этап 2: Чистый доворот остаточных ориентаций боковых центров из 256-состояний проверенной таблицы
         function calculateCompleteWindmillSolution(faceletStr, initialCenters = null) {
             if (typeof Cube === 'undefined') throw new Error('Библиотека Cube не загружена');
-            if (Cube.initSolver) Cube.initSolver();
+            if (!solverReady && Cube.initSolver) {
+                Cube.initSolver();
+                solverReady = true;
+            }
 
             // 1. Начальная ориентация центров (в четвертях 0..3)
             let q0 = { F: 0, R: 0, B: 0, L: 0 };
@@ -2464,12 +2583,13 @@
                 }
             });
 
-            // 2. Этап 1 — Коцемба (с резервным обходом через префиксный ход, если дерево поиска упёрлось в лимит узлов)
+            // 2. Этап 1 — Коцемба (с резервным обходом через 1–2 префиксных хода при лимите узлов)
             const cubeInstance = Cube.fromString(faceletStr);
             let stage1Str = "";
             if (!cubeInstance.isSolved()) {
-                const prefixes = ['', 'U', 'R', 'F', 'D', 'L', 'B'];
+                const prefixes = ['', 'U', 'R'];
                 let found = false;
+                let lastErr = null;
                 for (const p of prefixes) {
                     try {
                         const tmp = cubeInstance.clone();
@@ -2478,10 +2598,12 @@
                         stage1Str = simplifyMoveSequence((p ? p + ' ' : '') + s);
                         found = true;
                         break;
-                    } catch (e) {}
+                    } catch (e) {
+                        lastErr = e;
+                    }
                 }
                 if (!found) {
-                    throw new Error('Не удалось найти решение: проверьте корректность состояния куба.');
+                    throw lastErr || new Error('Не удалось найти решение: проверьте корректность состояния куба.');
                 }
             }
             let stage1Moves = parseMoveString(stage1Str);
@@ -2851,30 +2973,30 @@
 
         // Все 24 допустимые жесткие пространственные ориентации кубика Рубика (включая повороты Y, X, Z)
         const VALID_24_ORIENTATIONS = {
-            'URFDLB': 'Стандартная (U:Жёлтый, F:Красный)',
-            'UBRDFL': 'Поворот Y (U:Жёлтый, F:Зелёный)',
-            'ULBDRF': 'Поворот Y2 (U:Жёлтый, F:Оранжевый)',
-            'UFLDBR': "Поворот Y' (U:Жёлтый, F:Синий)",
-            'DLFURB': 'Перевёрнут Z2 (U:Белый, F:Красный)',
-            'DBLUFR': 'Перевёрнут Z2 Y (U:Белый, F:Синий)',
-            'DRBULF': 'Перевёрнут Z2 Y2 (U:Белый, F:Оранжевый)',
-            'DFRUBL': "Перевёрнут Z2 Y' (U:Белый, F:Зелёный)",
-            'FRDBLU': 'Наклон вперёд X (U:Красный, F:Белый)',
-            'FURBDL': 'X Y (U:Красный, F:Зелёный)',
-            'FLUBRD': 'X Y2 (U:Красный, F:Жёлтый)',
-            'FDLBUR': "X Y' (U:Красный, F:Синий)",
-            'BRUFLD': "Наклон назад X' (U:Оранжевый, F:Жёлтый)",
-            'BDRFUL': "X' Y (U:Оранжевый, F:Зелёный)",
-            'BLDFRU': "X' Y2 (U:Оранжевый, F:Белый)",
-            'BULFDR': "X' Y' (U:Оранжевый, F:Синий)",
-            'RDFLUB': "Наклон вправо Z' (U:Зелёный, F:Красный)",
-            'RBDLFU': "Z' Y (U:Зелёный, F:Белый)",
-            'RUBLDF': "Z' Y2 (U:Зелёный, F:Оранжевый)",
-            'RFULBD': "Z' Y' (U:Зелёный, F:Жёлтый)",
-            'LUFRDB': 'Наклон влево Z (U:Синий, F:Красный)',
-            'LBURFD': 'Z Y (U:Синий, F:Жёлтый)',
-            'LDBRUF': 'Z Y2 (U:Синий, F:Оранжевый)',
-            'LFDRBU': "Z Y' (U:Синий, F:Белый)"
+            'URFDLB': 'Стандартная (U:Белый, F:Красный)',
+            'UBRDFL': 'Поворот Y (U:Белый, F:Синий)',
+            'ULBDRF': 'Поворот Y2 (U:Белый, F:Оранжевый)',
+            'UFLDBR': "Поворот Y' (U:Белый, F:Зелёный)",
+            'DLFURB': 'Перевёрнут Z2 (U:Жёлтый, F:Красный)',
+            'DBLUFR': 'Перевёрнут Z2 Y (U:Жёлтый, F:Зелёный)',
+            'DRBULF': 'Перевёрнут Z2 Y2 (U:Жёлтый, F:Оранжевый)',
+            'DFRUBL': "Перевёрнут Z2 Y' (U:Жёлтый, F:Синий)",
+            'FRDBLU': 'Наклон вперёд X (U:Красный, F:Жёлтый)',
+            'FURBDL': 'X Y (U:Красный, F:Синий)',
+            'FLUBRD': 'X Y2 (U:Красный, F:Белый)',
+            'FDLBUR': "X Y' (U:Красный, F:Зелёный)",
+            'BRUFLD': "Наклон назад X' (U:Оранжевый, F:Белый)",
+            'BDRFUL': "X' Y (U:Оранжевый, F:Синий)",
+            'BLDFRU': "X' Y2 (U:Оранжевый, F:Жёлтый)",
+            'BULFDR': "X' Y' (U:Оранжевый, F:Зелёный)",
+            'RDFLUB': "Наклон вправо Z' (U:Синий, F:Красный)",
+            'RBDLFU': "Z' Y (U:Синий, F:Жёлтый)",
+            'RUBLDF': "Z' Y2 (U:Синий, F:Оранжевый)",
+            'RFULBD': "Z' Y' (U:Синий, F:Белый)",
+            'LUFRDB': 'Наклон влево Z (U:Зелёный, F:Красный)',
+            'LBURFD': 'Z Y (U:Зелёный, F:Белый)',
+            'LDBRUF': 'Z Y2 (U:Зелёный, F:Оранжевый)',
+            'LFDRBU': "Z Y' (U:Зелёный, F:Жёлтый)"
         };
 
         function toggleLockCenters() {
@@ -5898,6 +6020,11 @@
         });
 
         window.addEventListener('DOMContentLoaded', () => {
+            if (container && container.clientWidth > 0 && container.clientHeight > 0) {
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            }
             renderer.domElement.addEventListener('pointermove', onCanvasPointerMove);
             renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
             renderer.domElement.addEventListener('pointerup', onCanvasPointerUp);
