@@ -167,7 +167,7 @@
             backdrop-filter: blur(10px);
             border: 1px solid var(--border);
             border-radius: 14px;
-            padding: 14px 20px;
+            padding: 10px 14px;
             pointer-events: auto;
             width: 100%;
             max-width: 680px;
@@ -178,22 +178,49 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 0.8rem;
+            gap: 8px;
+            font-size: 0.78rem;
             color: var(--muted);
-            margin-bottom: 8px;
+            margin-bottom: 6px;
         }
 
         .moves-track {
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            overflow-y: hidden;
             gap: 6px;
             background: var(--input);
-            padding: 10px;
+            padding: 7px 10px;
             border-radius: 8px;
             border: 1px solid var(--border);
-            min-height: 48px;
+            min-height: 40px;
             align-items: center;
-            margin-bottom: 10px;
+            margin-bottom: 8px;
+            scroll-behavior: smooth;
+            scrollbar-width: thin;
+            scrollbar-color: #475569 transparent;
+        }
+
+        .moves-track.expanded {
+            flex-wrap: wrap;
+            overflow-x: hidden;
+            overflow-y: auto;
+            max-height: 120px;
+        }
+
+        .moves-track::-webkit-scrollbar {
+            height: 5px;
+            width: 5px;
+        }
+
+        .moves-track::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+
+        .move-token, .stage-divider-token {
+            flex-shrink: 0;
         }
 
         .move-token {
@@ -1112,10 +1139,6 @@
                 <div id="paint-force-solve-container" style="display:none; margin-top:2px;">
                     <button id="btn-force-solve-3d" class="shape-preset-btn btn-warning-soft" style="width:100%; padding:6px; font-size:0.75rem;" onclick="solveFrom3DColors(true)">⚡ Всё равно использовать это состояние</button>
                 </div>
-                <label style="display:flex; align-items:center; gap:6px; font-size:0.71rem; color:#cbd5e1; cursor:pointer; background:rgba(30,41,59,0.75); padding:4px 8px; border-radius:6px; border:1px solid rgba(148,163,184,0.18);" title="Предлагать авто-коррекцию, если в окраске куба есть опечатки (дубликаты углов или паритет)">
-                    <input type="checkbox" id="chk-auto-reconcile" style="accent-color:var(--accent); width:14px; height:14px; cursor:pointer;"> 
-                    <span>Разрешить предложение авто-коррекции</span>
-                </label>
                 <div style="display:flex; gap:5px;">
                     <button id="btn-lock-centers" class="shape-preset-btn" style="flex:1; font-size:0.71rem; padding:5px 4px; color:var(--cyan); border-color:rgba(56,189,248,0.4);" onclick="toggleLockCenters()" title="Защитить центры кубика от случайного перекрашивания">🔒 Центры заблокированы</button>
                     <button class="shape-preset-btn" style="flex:1; font-size:0.71rem; padding:5px 4px;" onclick="restoreStandardCenters()" title="Восстановить цвета центров по умолчанию (U:Белый, F:Красный, R:Синий, D:Жёлтый, L:Зелёный, B:Оранжевый)">🛠 Сбросить центры</button>
@@ -1175,8 +1198,11 @@
         <div id="hud-bottom">
             <div class="player-bar">
                 <div class="player-header">
-                    <span>Последовательность ходов алгоритма (кликните на ход или жмите «Следующий ход»):</span>
-                    <b id="step-progress" style="color: var(--accent);">Ход: 0 / 0</b>
+                    <span>Ходы сборки:</span>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <b id="step-progress" style="color: var(--accent);">Ход: 0 / 0</b>
+                        <button id="btn-toggle-track-expand" onclick="toggleMovesTrackExpand()" style="padding:2px 8px; font-size:0.7rem; border-radius:5px;" title="Развернуть или свернуть ленту ходов">↕ Развернуть</button>
+                    </div>
                 </div>
 
                 <div class="moves-track" id="moves-track"></div>
@@ -1786,6 +1812,11 @@
                             e2.subVectors(v2, v0);
                             triN.crossVectors(e1, e2).normalize();
                             const shade = 0.68 + 0.32 * Math.max(0, triN.dot(lightDir));
+                            // Глубина для сортировки: реальное расстояние от камеры до центра треугольника (а не нелинейный NDC z)
+                            const cx = (v0.x + v1.x + v2.x) / 3 - cam.position.x;
+                            const cy = (v0.y + v1.y + v2.y) / 3 - cam.position.y;
+                            const cz = (v0.z + v1.z + v2.z) / 3 - cam.position.z;
+                            const depth = cx * cx + cy * cy + cz * cz;
 
                             v0.applyMatrix4(projView);
                             v1.applyMatrix4(projView);
@@ -1803,7 +1834,7 @@
                             const g = Math.min(255, Math.round(colAttr.getY(i) * 255 * shade + emG));
                             const b = Math.min(255, Math.round(colAttr.getZ(i) * 255 * shade + emB));
                             tris.push({
-                                z: (v0.z + v1.z + v2.z) / 3,
+                                z: depth,
                                 sx0, sy0, sx1, sy1, sx2, sy2,
                                 fill: `rgb(${r},${g},${b})`
                             });
@@ -1820,6 +1851,11 @@
                         ctx.closePath();
                         ctx.fillStyle = t.fill;
                         ctx.fill();
+                        // Тонкая обводка тем же цветом убирает диагональные швы между треугольниками
+                        ctx.strokeStyle = t.fill;
+                        ctx.lineWidth = 0.8;
+                        ctx.lineJoin = 'round';
+                        ctx.stroke();
                     }
                 }
             };
@@ -2039,6 +2075,7 @@
             if (!cubies || !cubies.length) return null;
             return cubies.map(c => ({
                 mesh: c,
+                homeGrid: c.userData.homeGrid ? c.userData.homeGrid.clone() : c.userData.grid.clone(),
                 position: c.position.clone(),
                 quaternion: c.quaternion.clone(),
                 grid: c.userData.grid.clone(),
@@ -2054,6 +2091,9 @@
             snapshot.forEach(item => {
                 const c = item.mesh;
                 if (!c) return;
+                if (item.homeGrid && typeof setMeshHomeGeometry === 'function') {
+                    setMeshHomeGeometry(c, item.homeGrid.x, item.homeGrid.y, item.homeGrid.z);
+                }
                 c.position.copy(item.position);
                 c.quaternion.copy(item.quaternion);
                 c.userData.grid.copy(item.grid);
@@ -2239,6 +2279,15 @@
             }
         }
 
+        function toggleMovesTrackExpand() {
+            const track = document.getElementById('moves-track');
+            const btn = document.getElementById('btn-toggle-track-expand');
+            if (!track) return;
+            const isExp = track.classList.toggle('expanded');
+            if (btn) btn.innerText = isExp ? ' compact ▴' : '↕ Развернуть';
+            if (btn && isExp) btn.innerText = '▴ В 1 строку';
+        }
+
         function renderPlayerTrack() {
             const track = document.getElementById('moves-track');
             track.innerHTML = '';
@@ -2247,6 +2296,7 @@
             const hasStage2 = currentMovesList.some(m => m.stage === 2);
 
             let lastStage = null;
+            let activeEl = null;
             currentMovesList.forEach((m, idx) => {
                 if ((hasStage1 || hasStage2) && m.stage && m.stage !== lastStage) {
                     const divider = document.createElement('span');
@@ -2260,12 +2310,23 @@
                 span.className = 'move-token';
                 if (m.stage === 2) span.classList.add('move-stage-2');
                 if (idx < currentStepCursor) span.classList.add('done');
-                else if (idx === currentStepCursor) span.classList.add('current');
+                else if (idx === currentStepCursor) {
+                    span.classList.add('current');
+                    activeEl = span;
+                }
                 span.innerText = m.token;
                 span.title = `Перейти к ходу ${idx + 1}${m.stageName ? ` (${m.stageName})` : ''}`;
                 span.onclick = () => jumpToStep(idx + 1);
                 track.appendChild(span);
             });
+
+            if (activeEl && typeof track.clientWidth === 'number' && track.clientWidth > 0) {
+                if (track.classList.contains('expanded')) {
+                    track.scrollTop = Math.max(0, activeEl.offsetTop - track.clientHeight / 2 + activeEl.clientHeight / 2);
+                } else {
+                    track.scrollLeft = Math.max(0, activeEl.offsetLeft - track.clientWidth / 2 + activeEl.clientWidth / 2);
+                }
+            }
 
             const curMove = currentMovesList[currentStepCursor];
             const stageTag = curMove && curMove.stageName ? ` • ${curMove.stageName}` : '';
@@ -2585,6 +2646,22 @@
 
             // 2. Этап 1 — Коцемба (с резервным обходом через 1–2 префиксных хода при лимите узлов)
             const cubeInstance = Cube.fromString(faceletStr);
+            // Защита от «ложного собранного»: Cube.fromString молча пропускает детали,
+            // которые не удалось распознать (например ребро [Оранжевый, Оранжевый]).
+            // Если обратное преобразование не совпадает с введённой раскраской — состояние физически невозможно.
+            const roundTrip = cubeInstance.asString();
+            if (roundTrip !== faceletStr) {
+                const faceNamesRT = ['U', 'R', 'F', 'D', 'L', 'B'];
+                const bad = [];
+                for (let i = 0; i < 54; i++) {
+                    if (roundTrip[i] !== faceletStr[i]) {
+                        bad.push(`${faceNamesRT[Math.floor(i / 9)]}[${(i % 9) + 1}]: ${COLOR_NAMES[faceletStr[i]] || faceletStr[i]}`);
+                    }
+                }
+                throw new Error('Такое состояние невозможно на реальном кубе — решатель не может прочитать детали: ' +
+                    bad.slice(0, 8).join(', ') + (bad.length > 8 ? ` … (ещё ${bad.length - 8})` : '') +
+                    '. Проверьте цвета этих наклеек (у каждой детали должны быть свои, несовпадающие цвета).');
+            }
             let stage1Str = "";
             if (!cubeInstance.isSolved()) {
                 const prefixes = ['', 'U', 'R'];
@@ -2604,6 +2681,14 @@
                 }
                 if (!found) {
                     throw lastErr || new Error('Не удалось найти решение: проверьте корректность состояния куба.');
+                }
+            }
+            // Проверяем, что найденное решение действительно собирает куб (для невозможных состояний — нет)
+            {
+                const check = cubeInstance.clone();
+                if (stage1Str.trim()) check.move(stage1Str);
+                if (!check.isSolved()) {
+                    throw new Error('Такое состояние невозможно на реальном кубе (одно ребро перевёрнуто, один угол скручен или две детали переставлены). Проверьте раскраску.');
                 }
             }
             let stage1Moves = parseMoveString(stage1Str);
@@ -3790,8 +3875,170 @@
             update3DPaletteUI();
         }
 
+        const LIVE_CORNER_SLOTS = [
+            { gx:  1, gy:  1, gz:  1, facelets: [['U', 8], ['R', 0], ['F', 2]] }, // 0: URF
+            { gx: -1, gy:  1, gz:  1, facelets: [['U', 6], ['F', 0], ['L', 2]] }, // 1: UFL
+            { gx: -1, gy:  1, gz: -1, facelets: [['U', 0], ['L', 0], ['B', 2]] }, // 2: ULB
+            { gx:  1, gy:  1, gz: -1, facelets: [['U', 2], ['B', 0], ['R', 2]] }, // 3: UBR
+            { gx:  1, gy: -1, gz:  1, facelets: [['D', 2], ['F', 8], ['R', 6]] }, // 4: DFR
+            { gx: -1, gy: -1, gz:  1, facelets: [['D', 0], ['L', 8], ['F', 6]] }, // 5: DLF
+            { gx: -1, gy: -1, gz: -1, facelets: [['D', 6], ['B', 8], ['L', 6]] }, // 6: DBL
+            { gx:  1, gy: -1, gz: -1, facelets: [['D', 8], ['R', 8], ['B', 6]] }  // 7: DRB
+        ];
+
+        const LIVE_EDGE_SLOTS = [
+            { gx:  1, gy:  1, gz:  0, facelets: [['U', 5], ['R', 1]] }, // 0: UR
+            { gx:  0, gy:  1, gz:  1, facelets: [['U', 7], ['F', 1]] }, // 1: UF
+            { gx: -1, gy:  1, gz:  0, facelets: [['U', 3], ['L', 1]] }, // 2: UL
+            { gx:  0, gy:  1, gz: -1, facelets: [['U', 1], ['B', 1]] }, // 3: UB
+            { gx:  1, gy: -1, gz:  0, facelets: [['D', 5], ['R', 7]] }, // 4: DR
+            { gx:  0, gy: -1, gz:  1, facelets: [['D', 1], ['F', 7]] }, // 5: DF
+            { gx: -1, gy: -1, gz:  0, facelets: [['D', 3], ['L', 7]] }, // 6: DL
+            { gx:  0, gy: -1, gz: -1, facelets: [['D', 7], ['B', 7]] }, // 7: DB
+            { gx:  1, gy:  0, gz:  1, facelets: [['F', 5], ['R', 3]] }, // 8: FR
+            { gx: -1, gy:  0, gz:  1, facelets: [['F', 3], ['L', 5]] }, // 9: FL
+            { gx: -1, gy:  0, gz: -1, facelets: [['B', 5], ['L', 3]] }, // 10: BL
+            { gx:  1, gy:  0, gz: -1, facelets: [['B', 3], ['R', 5]] }  // 11: BR
+        ];
+
+        function setMeshHomeGeometry(mesh, hx, hy, hz) {
+            if (!mesh) return;
+            const curGrid = mesh.userData.homeGrid;
+            const curKey = mesh.userData.homeKey || (curGrid ? `${curGrid.x},${curGrid.y},${curGrid.z}` : '');
+            const newKey = `${hx},${hy},${hz}`;
+            if (curKey === newKey) {
+                mesh.userData.homeKey = newKey;
+                return;
+            }
+            const oldGeom = mesh.geometry;
+            mesh.geometry = createWindmillCubieGeometry(hx, hy, hz);
+            if (oldGeom && typeof oldGeom.dispose === 'function') {
+                oldGeom.dispose();
+            }
+            if (!mesh.userData.homeGrid) {
+                mesh.userData.homeGrid = new THREE.Vector3(hx, hy, hz);
+            } else {
+                mesh.userData.homeGrid.set(hx, hy, hz);
+            }
+            mesh.userData.homeKey = newKey;
+        }
+
+        // Переставляет и разворачивает физические 3D-детали (углы и рёбра) по заданным цветам наклеек,
+        // чтобы форма 3D-куба мгновенно повторяла реальное расположение деталей живого Windmill Cube!
+        function reorient3DCubiesFromEditorColors() {
+            if (!cubies || cubies.length < 26) return;
+
+            // 1. Углы (8 слотов): определяем деталь и её поворот по тройке цветов (в порядке хиральности)
+            for (let pos = 0; pos < 8; pos++) {
+                const slot = LIVE_CORNER_SLOTS[pos];
+                const [f0, i0] = slot.facelets[0];
+                const [f1, i1] = slot.facelets[1];
+                const [f2, i2] = slot.facelets[2];
+                const c0 = editorState[f0] && editorState[f0][i0];
+                const c1 = editorState[f1] && editorState[f1][i1];
+                const c2 = editorState[f2] && editorState[f2][i2];
+                if (!c0 || !c1 || !c2 || !CORE_DIR_MAP[c0] || !CORE_DIR_MAP[c1] || !CORE_DIR_MAP[c2]) continue;
+
+                let matchedPiece = -1;
+                for (let p = 0; p < 8; p++) {
+                    const hc = cornerColor[p];
+                    if (
+                        (c0 === hc[0] && c1 === hc[1] && c2 === hc[2]) ||
+                        (c0 === hc[1] && c1 === hc[2] && c2 === hc[0]) ||
+                        (c0 === hc[2] && c1 === hc[0] && c2 === hc[1])
+                    ) {
+                        matchedPiece = p;
+                        break;
+                    }
+                }
+                if (matchedPiece === -1) continue;
+
+                const cubie = findCubieAtGrid(slot.gx, slot.gy, slot.gz);
+                if (!cubie) continue;
+
+                const homeSlot = LIVE_CORNER_SLOTS[matchedPiece];
+                setMeshHomeGeometry(cubie, homeSlot.gx, homeSlot.gy, homeSlot.gz);
+
+                const d0 = CORE_DIR_MAP[f0], d1 = CORE_DIR_MAP[f1], d2 = CORE_DIR_MAP[f2];
+                const u0 = CORE_DIR_MAP[c0], u1 = CORE_DIR_MAP[c1], u2 = CORE_DIR_MAP[c2];
+                const matD = new THREE.Matrix4().makeBasis(d0, d1, d2);
+                const matUInv = new THREE.Matrix4().makeBasis(u0, u1, u2).transpose();
+                const rotMat = matD.multiply(matUInv);
+
+                cubie.quaternion.setFromRotationMatrix(rotMat);
+                snapCubieQuaternion(cubie);
+                cubie.userData.twistClicks = 0;
+            }
+
+            // 2. Рёбра (12 слотов): определяем деталь и её ориентацию (ровно / вывернуто) по паре цветов
+            for (let pos = 0; pos < 12; pos++) {
+                const slot = LIVE_EDGE_SLOTS[pos];
+                const [f0, i0] = slot.facelets[0];
+                const [f1, i1] = slot.facelets[1];
+                const c0 = editorState[f0] && editorState[f0][i0];
+                const c1 = editorState[f1] && editorState[f1][i1];
+                if (!c0 || !c1 || !CORE_DIR_MAP[c0] || !CORE_DIR_MAP[c1]) continue;
+
+                let matchedPiece = -1;
+                for (let p = 0; p < 12; p++) {
+                    const he = edgeColor[p];
+                    if ((c0 === he[0] && c1 === he[1]) || (c0 === he[1] && c1 === he[0])) {
+                        matchedPiece = p;
+                        break;
+                    }
+                }
+                if (matchedPiece === -1) continue;
+
+                const cubie = findCubieAtGrid(slot.gx, slot.gy, slot.gz);
+                if (!cubie) continue;
+
+                const homeSlot = LIVE_EDGE_SLOTS[matchedPiece];
+                setMeshHomeGeometry(cubie, homeSlot.gx, homeSlot.gy, homeSlot.gz);
+
+                const d0 = CORE_DIR_MAP[f0];
+                const d1 = CORE_DIR_MAP[f1];
+                const d2 = new THREE.Vector3().crossVectors(d0, d1).normalize();
+                const u0 = CORE_DIR_MAP[c0];
+                const u1 = CORE_DIR_MAP[c1];
+                const u2 = new THREE.Vector3().crossVectors(u0, u1).normalize();
+
+                const matD = new THREE.Matrix4().makeBasis(d0, d1, d2);
+                const matUInv = new THREE.Matrix4().makeBasis(u0, u1, u2).transpose();
+                const rotMat = matD.multiply(matUInv);
+
+                cubie.quaternion.setFromRotationMatrix(rotMat);
+                snapCubieQuaternion(cubie);
+            }
+        }
+
+        function getFaceletFrom3DSticker(cubie, sticker) {
+            if (!cubie || !sticker || !cubie.userData || !cubie.userData.grid) return null;
+            const g = cubie.userData.grid;
+            const dir = (sticker.coreDir || CORE_DIR_MAP[sticker.tag]).clone().applyQuaternion(cubie.quaternion);
+            let bestFace = null;
+            let bestDot = 0.5;
+            for (const f of ['U', 'R', 'F', 'D', 'L', 'B']) {
+                const dot = dir.dot(CORE_DIR_MAP[f]);
+                if (dot > bestDot) {
+                    bestDot = dot;
+                    bestFace = f;
+                }
+            }
+            if (!bestFace) return null;
+            for (let r = 0; r < 3; r++) {
+                for (let c = 0; c < 3; c++) {
+                    const spec = FACE_COORDS_MAP[bestFace](r, c);
+                    if (spec.gx === g.x && spec.gy === g.y && spec.gz === g.z) {
+                        return { face: bestFace, idx: r * 3 + c };
+                    }
+                }
+            }
+            return null;
+        }
+
         function sync3DStickersFromEditor() {
             if (!cubies || cubies.length < 26) return;
+            reorient3DCubiesFromEditorColors();
             ['U', 'R', 'F', 'D', 'L', 'B'].forEach(f => {
                 for (let r = 0; r < 3; r++) {
                     for (let c = 0; c < 3; c++) {
@@ -3820,6 +4067,7 @@
                 }
             });
             update3DPaletteUI();
+            if (typeof updateEdgeGridUI === 'function') updateEdgeGridUI();
         }
 
         function resetAllStickersToSolved() {
@@ -4594,37 +4842,16 @@
                 return;
             }
 
-            // Подсвечиваем проблемную деталь на 3D кубе!
+            // Подсвечиваем проблемную деталь на 3D кубе (без авто-коррекции, чтобы не менять введённые цвета!)
             highlightErrorPiece(val);
             if (forceContainer) forceContainer.style.display = 'block';
             const errBrief = val.error ? val.error.split('\n\n')[0] : 'Неточность в расположении деталей';
             update3DHintText('⚠ ' + errBrief, true);
 
-            const rec = reconcileFaceletsToSolvable(rawFaceletStr);
-            const canFix = rec && rec.valid;
-            const diffs = canFix ? rec.diffCount : 0;
-
-            let alertMsg = `Внимание! В окраске кубика обнаружена неточность:\n\n• ${val.error}\n\n`;
-            alertMsg += `🔍 Проблемная деталь подсвечена красным миганием на 3D кубе и 2D сетке!\n`;
-            alertMsg += `Проверьте цвета на этой детали (особенно узкую полоску / сливер).\n`;
-
-            if (canFix) {
-                alertMsg += `\n🛠 Алгоритм может автоматически скорректировать наклейки (${diffs} шт.) и сразу построить сборку.\n\nНажмите «ОК», чтобы применить авто-исправление, или «Отмена», чтобы открыть выбор.`;
-                const doFix = confirm(alertMsg);
-                if (doFix) {
-                    applyReconciledFacelets(rec.faceletStr);
-                    const solResult = calculateCompleteWindmillSolution(rec.faceletStr);
-                    loadCustomState(rec.faceletStr, solResult.fullMovesList, false);
-                    setShapeInteractionMode('flip');
-                    update3DHintText(`✨ Окрас скорректирован (${diffs} накл.). Сборка готова: ${currentMovesList.length} ходов ▶`);
-                    return;
-                }
-            }
-
-            const softOk = confirm(alertMsg + '\n\nНажмите «ОК», чтобы ВСЁ РАВНО попробовать использовать это состояние, или «Отмена», чтобы исправить вручную.');
-            if (softOk) {
-                solveFrom3DColors(true);
-            }
+            let alertMsg = `Внимание! В окраске кубика обнаружена ошибка:\n\n• ${val.error}\n\n`;
+            alertMsg += `🔍 Проблемная деталь подсвечена красным миганием на 3D кубе и 2D сетке.\n`;
+            alertMsg += `Проверьте и поправьте цвета на этой детали вручную.`;
+            alert(alertMsg);
         }
 
         function updateEditorUI() {
@@ -4871,7 +5098,7 @@
                 return;
             }
 
-            // Ошибка окраски: показываем мягкую кнопку и подтверждение
+            // Ошибка окраски: подсвечиваем деталь без авто-коррекции
             highlightErrorPiece(val);
             if (forceBtn) forceBtn.style.display = 'inline-block';
             if (statusEl) {
@@ -4879,28 +5106,9 @@
                 statusEl.innerText = '❌ ' + (val.error ? val.error.split('\n\n')[0] : 'Ошибка окраски');
             }
 
-            const rec = reconcileFaceletsToSolvable(rawFaceletStr);
-            const canFix = rec && rec.valid;
-            const diffs = canFix ? rec.diffCount : 0;
-
-            let msg = `Внимание! В окраске кубика обнаружена неточность:\n\n• ${val.error}\n\n`;
-            msg += `Вы можете использовать кнопку «Всё равно использовать это состояние» или скорректировать наклейки.\n`;
-            if (canFix) {
-                msg += `\n🛠 Хотите применить автоматическое исправление (${diffs} накл.), чтобы рассчитать сборку?`;
-                const doFix = confirm(msg);
-                if (doFix) {
-                    applyReconciledFacelets(rec.faceletStr);
-                    closeEditor();
-                    const solResult = calculateCompleteWindmillSolution(rec.faceletStr);
-                    loadCustomState(rec.faceletStr, solResult.fullMovesList, false);
-                    update3DHintText(`✨ Окрас скорректирован (${diffs} накл.). Сборка готова: ${currentMovesList.length} ходов ▶`);
-                }
-            } else {
-                const softOk = confirm(msg + '\n\nНажмите «ОК», чтобы ВСЁ РАВНО попробовать использовать это состояние, или «Отмена», чтобы исправить вручную.');
-                if (softOk) {
-                    applyEditor(true);
-                }
-            }
+            let msg = `Внимание! В окраске кубика обнаружена ошибка:\n\n• ${val.error}\n\n`;
+            msg += `Проблемная деталь подсвечена красным миганием — проверьте её цвета вручную.`;
+            alert(msg);
         }
 
         // Загрузка раскрашенного состояния в 3D с поддержкой двухстадийного решения
@@ -5558,12 +5766,22 @@
                         const info = getCubieClassification(stickerInfo.cubie);
                         const isCenter = info && (info.kind === 'side-center' || info.kind === 'ud-center');
 
+                        const fl = getFaceletFrom3DSticker(stickerInfo.cubie, stickerInfo.sticker);
                         if (pointerDownCoord.button === 2 || e.button === 2) {
                             if (isCenter) {
                                 update3DHintText('Центры задают ориентацию граней и не очищаются');
-                            } else {
-                                setCubieStickerColor(stickerInfo.cubie, stickerInfo.sticker, 'EMPTY');
-                                syncEditorFrom3DStickers(true, false);
+                            } else if (fl) {
+                                const isSliver = isSliverFacelet(fl.face, fl.idx);
+                                const sliverKey = `${fl.face}_${fl.idx}`;
+                                editorState[fl.face][fl.idx] = null;
+                                if (isSliver) {
+                                    delete userModifiedSlivers[sliverKey];
+                                    delete autoDerivedSlivers[sliverKey];
+                                } else {
+                                    autoDeduceSlivers(editorState);
+                                }
+                                sync3DStickersFromEditor();
+                                updateEditorUI();
                                 update3DHintText('Наклейка очищена (ПКМ)');
                             }
                         } else {
@@ -5575,9 +5793,23 @@
                                 }, 180);
                                 return;
                             }
-                            setCubieStickerColor(stickerInfo.cubie, stickerInfo.sticker, activeBrush);
-                            syncEditorFrom3DStickers(true, false);
-                            update3DHintText(`✔ Наклейка окрашена в ${COLOR_NAMES[activeBrush]}!`);
+                            if (fl) {
+                                const isSliver = isSliverFacelet(fl.face, fl.idx);
+                                const sliverKey = `${fl.face}_${fl.idx}`;
+                                editorState[fl.face][fl.idx] = activeBrush;
+                                if (isSliver) {
+                                    userModifiedSlivers[sliverKey] = true;
+                                    delete autoDerivedSlivers[sliverKey];
+                                } else {
+                                    autoDeduceSlivers(editorState);
+                                }
+                                sync3DStickersFromEditor();
+                                updateEditorUI();
+                            } else {
+                                setCubieStickerColor(stickerInfo.cubie, stickerInfo.sticker, activeBrush);
+                                syncEditorFrom3DStickers(true, false);
+                            }
+                            update3DHintText(`✔ Наклейка окрашена в ${COLOR_NAMES[activeBrush]} — форма детали обновлена!`);
                             stickerInfo.cubie.material.emissive.setHex(0x38bdf8);
                             setTimeout(() => {
                                 if (stickerInfo.cubie) stickerInfo.cubie.material.emissive.setHex(0x1e293b);
@@ -5895,27 +6127,8 @@
             if (!val.valid && !forceAccept) {
                 highlightErrorPiece(val);
                 if (hudForceContainer) hudForceContainer.style.display = 'block';
-                const rec = reconcileFaceletsToSolvable(faceletStr);
-                if (rec && rec.valid) {
-                    const diffs = rec.diffCount;
-                    const doFix = confirm(
-                        `Для текущей формы куба обнаружена неточность в расположении цветов:\n• ${val.error.split('\n\n')[0]}\n\n` +
-                        `🛠 Хотите автоматически скорректировать наклейки (${diffs} шт.) для расчёта сборки?`
-                    );
-                    if (doFix) {
-                        applyReconciledFacelets(rec.faceletStr);
-                        const solResult = calculateCompleteWindmillSolution(rec.faceletStr);
-                        loadCustomState(rec.faceletStr, solResult.fullMovesList, false);
-                        update3DHintText(`✨ Окрас принят с авто-коррекцией (${diffs} накл.). Сборка готова ▶`);
-                        return;
-                    }
-                }
-                const softOk = confirm('Внимание! Обнаружена неточность в состоянии куба:\n\n• ' + val.error + '\n\nНажмите «ОК», чтобы ВСЁ РАВНО использовать это состояние, или «Отмена», чтобы исправить вручную.');
-                if (softOk) {
-                    solveCurrentShape(true);
-                    return;
-                }
-                update3DHintText('⚠ ' + val.error, true);
+                update3DHintText('⚠ ' + (val.error ? val.error.split('\n\n')[0] : 'Ошибка в окраске'), true);
+                alert('Внимание! Обнаружена ошибка в состоянии куба:\n\n• ' + val.error + '\n\nПроблемная деталь подсвечена красным миганием — проверьте и исправьте её цвета вручную.');
                 return;
             }
 
